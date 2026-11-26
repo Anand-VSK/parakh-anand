@@ -609,9 +609,9 @@
 (function () {
   // GitHub Pages bridge: google.script.run → fetch(Apps Script doPost); history → browser history.
   var API_URL = "https://script.google.com/macros/s/AKfycbwnNmEfZ-miT0ie0fFCs7_2RvaFRIHBOj_QlnP6nLUAENgLvtQhuOwCum142ALRMpRT/exec";
-  var NAMES = ["apiLogin","apiStudentLogin","apiGetSession","apiChangePassword","apiLogout","apiListQuizzes","apiGetQuiz","apiSubmitQuiz","apiImportSet","apiAdminListQuizzes","apiCreateQuiz","apiUpdateQuiz","apiGetQuizForEdit","apiSaveQuestion","apiDeleteQuestion","apiAddQuestions","apiDashboard","apiSchoolQuizStatus","apiExportResults","apiOverview","apiSchoolStudents","apiSaveSchoolStudents","apiChangeRoll","apiReorderRolls","apiUpdateStudents","apiAddStudent","apiStudentReport","apiSetupStatus","apiAdminSchools","apiAdminCreateLogin","apiAdminAddSchool","apiAdminResetPassword","apiAdminSaveMobile","apiAdminMergeCrc","apiAdminMergeDuplicate","apiAdminCheckLogin","apiAdminReadiness","apiAdminUpdateSchool","apiAdminSystem","apiAdminNotice","apiAdminSaveNotice","apiDocuments","apiAdminUploadDocument","apiAdminDeleteDocument"];
+  var NAMES = ["apiLogin","apiStudentLogin","apiGetSession","apiChangePassword","apiLogout","apiListQuizzes","apiGetQuiz","apiSubmitQuiz","apiImportSet","apiAdminListQuizzes","apiCreateQuiz","apiUpdateQuiz","apiGetQuizForEdit","apiSaveQuestion","apiDeleteQuestion","apiAddQuestions","apiDashboard","apiSchoolQuizStatus","apiExportResults","apiOverview","apiSchoolStudents","apiSaveSchoolStudents","apiChangeRoll","apiReorderRolls","apiUpdateStudents","apiAddStudent","apiStudentReport","apiSetupStatus","apiAdminSchools","apiAdminCreateLogin","apiAdminAddSchool","apiAdminResetPassword","apiAdminSaveMobile","apiAdminMergeCrc","apiAdminMergeDuplicate","apiAdminCrcRepairPlan","apiAdminCrcRepair","apiAdminCheckLogin","apiAdminReadiness","apiAdminUpdateSchool","apiAdminSystem","apiAdminNotice","apiAdminSaveNotice","apiDocuments","apiAdminUploadDocument","apiAdminDeleteDocument"];
   var TIMEOUT_MS = 45000;
-  var LONG = {"apiExportResults":120000,"apiSaveSchoolStudents":90000,"apiImportSet":120000,"apiAddQuestions":90000,"apiSaveQuestion":90000,"apiAdminReadiness":90000,"apiAdminSystem":90000,"apiAdminMergeCrc":90000,"apiAdminMergeDuplicate":60000,"apiAdminUploadDocument":180000};
+  var LONG = {"apiExportResults":120000,"apiSaveSchoolStudents":90000,"apiImportSet":120000,"apiAddQuestions":90000,"apiSaveQuestion":90000,"apiAdminReadiness":90000,"apiAdminSystem":90000,"apiAdminMergeCrc":90000,"apiAdminMergeDuplicate":60000,"apiAdminCrcRepairPlan":90000,"apiAdminCrcRepair":180000,"apiAdminUploadDocument":180000};
   function call(fn, args, success, failure) {
     // સર્વર જવાબ ન આપે તો સ્ક્રીન કાયમ "ચાલુ છે..." પર ન રહે.
     var finished = false;
@@ -3581,13 +3581,16 @@
     var canMerge = !!sa.data.canEdit;
     if (!canMerge) sa.merging = false;
     $('sa-body').innerHTML = '<div class="admin-head"><h2 class="admin-title">' + dm('hub') + 'ક્લસ્ટર (CRC) ID</h2>' +
-      (canMerge ? '<button type="button" class="btn-small" id="crc-merge-btn">' + dm('merge') + 'બે ક્લસ્ટર એક કરો</button>' : '') + '</div>' +
+      (canMerge ? '<div class="row-actions"><button type="button" class="btn-small" id="crc-fix-btn">' + dm('build') + 'CRC કોડ સુધારો</button>' +
+        '<button type="button" class="btn-small" id="crc-merge-btn">' + dm('merge') + 'બે ક્લસ્ટર એક કરો</button></div>' : '') + '</div>' +
+      '<div id="crc-fix"></div>' +
       '<p class="muted">CRC પાસવર્ડ ભૂલી જાય તો અહીંથી નવો પાસવર્ડ બનાવો. જૂનો પાસવર્ડ બંધ થશે.</p>' +
       '<div id="sa-login"></div><div id="crc-merge"></div>' +
       '<div class="sa-tools"><input id="crc-q" class="field" placeholder="CRC કોડ કે નામ શોધો" value="' + escapeHtml(sa.crcQ) + '" autocomplete="off"></div>' +
       '<div id="crc-list"></div>';
     $('crc-q').addEventListener('input', function () { sa.crcQ = this.value; drawCrcList(); });
     if (canMerge) $('crc-merge-btn').addEventListener('click', function () { sa.merging = !sa.merging; drawCrcMerge(); });
+    if (canMerge) $('crc-fix-btn').addEventListener('click', openCrcFix);
     drawLoginCard();
     drawCrcMerge();
     drawCrcList();
@@ -3667,6 +3670,94 @@
         sa.merging = false;
         drawCrcAdmin();
         $('crc-merge').innerHTML = '<div class="info-light">' + dm('check_circle') + escapeHtml(done) + '</div>';
+      });
+    });
+  }
+
+  // --- CRC કોડ સુધારો (ફક્ત ADMIN): "તાલુકો + CRC નામ" = એક ક્લસ્ટર ---
+  function openCrcFix() {
+    var box = $('crc-fix');
+    if (box.innerHTML) { box.innerHTML = ''; return; }
+    sa.crcFixChoices = sa.crcFixChoices || {};
+    loadCrcFix();
+  }
+
+  function loadCrcFix() {
+    var box = $('crc-fix');
+    box.innerHTML = '<div class="admin-card muted">' + dm('hourglass_empty') + 'તપાસ ચાલે છે...</div>';
+    callServer('apiAdminCrcRepairPlan', getToken(), sa.crcFixChoices).then(function (r) {
+      if (handleExpired(r) || !$('crc-fix')) return;
+      if (!r.ok) { box.innerHTML = '<div class="error-card">' + escapeHtml(r.message) + '</div>'; return; }
+      drawCrcFix(r);
+    });
+  }
+
+  function drawCrcFix(r) {
+    var box = $('crc-fix');
+    var groups = r.groups || [];
+    if (!groups.length) {
+      box.innerHTML = '<div class="info-light">' + dm('check_circle') + 'બધી શાળાઓના CRC કોડ બરાબર છે.' +
+        (r.noName ? ' (' + r.noName + ' શાળામાં CRC નામ પણ ખાલી છે: શાળાઓ ટૅબમાંથી સુધારો.)' : '') + '</div>';
+      return;
+    }
+    var need = groups.filter(function (g) { return g.needsChoice; }).length;
+    var total = groups.reduce(function (n, g) { return n + g.bad; }, 0);
+    box.innerHTML = '<div class="admin-card"><h2>' + dm('build') + 'CRC કોડ સુધારો</h2>' +
+      '<p class="muted">શાળાઓ Sheet માં CRC કોડ ખાલી/ખોટો હોય, કે એક જ CRC નામનાં બે ID હોય તો ક્લસ્ટર બરાબર દેખાતાં નથી. ' +
+      '"તાલુકો + CRC નામ" પ્રમાણે દરેક શાળાને એક જ CRC કોડ મળશે. બે ID હોય ત્યાં રાખવાનું ID પસંદ કરો; બીજું બંધ થશે.</p>' +
+      '<p><b>' + groups.length + '</b> ક્લસ્ટર · <b>' + total + '</b> શાળાનો કોડ બદલાશે' + (need ? ' · <b>' + need + '</b> માં પસંદગી બાકી' : '') + '</p>' +
+      (r.noName ? '<p class="muted">' + r.noName + ' શાળામાં CRC નામ પણ ખાલી છે: એ અહીંથી નહીં સુધરે.</p>' : '') +
+      '<div class="table-wrap"><table class="summary-table"><thead><tr><th>તાલુકો</th><th>CRC નામ</th><th>શાળા</th><th>બદલાશે</th><th>રાખવાનું ID</th><th>બંધ થશે</th></tr></thead><tbody>' +
+      groups.map(function (g, i) {
+        var pick;
+        if (g.candidates.length > 1) {
+          pick = '<select class="field" data-fix="' + i + '"><option value="">પસંદ કરો</option>' + g.candidates.map(function (c) {
+            return '<option value="' + escapeHtml(c.code) + '"' + (c.code === g.keep ? ' selected' : '') + '>' + escapeHtml(c.id) +
+              (c.active ? '' : ' (બંધ)') + (c.changed ? '' : ' (પહેલો પાસવર્ડ)') + '</option>';
+          }).join('') + '</select>';
+        } else {
+          pick = g.keep === 'NEW' ? '<span class="status st-draft">નવું CRC ID બનશે</span>' : escapeHtml('CRC-' + g.keep) + (g.reopen.length ? ' (ફરી ચાલુ)' : '');
+        }
+        return '<tr><td>' + escapeHtml(g.taluka) + '</td><td>' + escapeHtml(g.name) + '</td><td>' + g.count + '</td><td>' + g.bad + '</td><td>' + pick +
+          '</td><td>' + escapeHtml(g.close.join(', ') || '—') + '</td></tr>';
+      }).join('') + '</tbody></table></div>' +
+      '<div class="error-card hidden" id="fix-error"></div>' +
+      '<div class="row-actions"><button type="button" class="btn-ghost" id="fix-cancel">રદ કરો</button>' +
+      '<button type="button" class="btn-small" id="fix-apply">' + dm('build') + 'સુધારો લાગુ કરો</button></div></div>';
+    box.querySelectorAll('[data-fix]').forEach(function (s) {
+      s.addEventListener('change', function () {
+        sa.crcFixChoices[groups[Number(s.getAttribute('data-fix'))].key] = s.value;
+        loadCrcFix();
+      });
+    });
+    $('fix-cancel').addEventListener('click', function () { box.innerHTML = ''; });
+    $('fix-apply').addEventListener('click', function () { applyCrcFix(groups); });
+  }
+
+  function applyCrcFix(groups) {
+    var ready = groups.filter(function (g) { return g.keep; });
+    var err = $('fix-error');
+    if (!ready.length) { err.textContent = 'દરેક ક્લસ્ટર માટે રાખવાનું ID પસંદ કરો.'; err.classList.remove('hidden'); return; }
+    var skip = groups.length - ready.length;
+    if (!window.confirm(ready.length + ' ક્લસ્ટરમાં ' + ready.reduce(function (n, g) { return n + g.bad; }, 0) + ' શાળાનો CRC કોડ સુધરશે.' +
+      (skip ? '\n' + skip + ' ક્લસ્ટર પસંદગી વગર એમ જ રહેશે.' : '') + '\n\nઆગળ વધવું છે?')) return;
+    var btn = $('fix-apply');
+    btn.disabled = true;
+    btn.innerHTML = dm('hourglass_empty') + 'સુધારો ચાલે છે...';
+    callServer('apiAdminCrcRepair', getToken(), sa.crcFixChoices).then(function (r) {
+      if (handleExpired(r) || !$('crc-fix')) return;
+      if (!r.ok) { btn.disabled = false; btn.innerHTML = dm('build') + 'સુધારો લાગુ કરો'; err.textContent = r.message; err.classList.remove('hidden'); return; }
+      var done = r.clusters + ' ક્લસ્ટર સુધર્યાં: ' + r.schools + ' શાળાનો કોડ, ' + r.logins + ' શાળા ID.' +
+        (r.closed.length ? ' બંધ: ' + r.closed.join(', ') + '.' : '') + (r.reopened.length ? ' ફરી ચાલુ: ' + r.reopened.join(', ') + '.' : '') +
+        (r.newCodes.length ? ' નવાં CRC ID (પાસવર્ડ "નવો પાસવર્ડ" બટનથી): ' + r.newCodes.join('; ') + '.' : '') +
+        ' જે CRC/શાળા અત્યારે લોગીન છે તેમણે એક વાર લોગઆઉટ કરી ફરી લોગીન કરવું.';
+      sa.data = null;
+      sa.rd.data = null;
+      saLoading('યાદી ફરી આવી રહી છે...');
+      saCall('apiAdminSchools', [], function (d) {
+        sa.data = d;
+        drawCrcAdmin();
+        $('crc-fix').innerHTML = '<div class="info-light">' + dm('check_circle') + escapeHtml(done) + '</div>';
       });
     });
   }
