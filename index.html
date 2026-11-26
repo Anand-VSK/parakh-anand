@@ -3577,14 +3577,17 @@
   }
 
   function drawCrcAdmin() {
+    // બે ક્લસ્ટર એક કરવાનું ફક્ત ADMIN (canEdit) માટે.
+    var canMerge = !!sa.data.canEdit;
+    if (!canMerge) sa.merging = false;
     $('sa-body').innerHTML = '<div class="admin-head"><h2 class="admin-title">' + dm('hub') + 'ક્લસ્ટર (CRC) ID</h2>' +
-      '<button type="button" class="btn-small" id="crc-merge-btn">' + dm('merge') + 'બે ક્લસ્ટર એક કરો</button></div>' +
+      (canMerge ? '<button type="button" class="btn-small" id="crc-merge-btn">' + dm('merge') + 'બે ક્લસ્ટર એક કરો</button>' : '') + '</div>' +
       '<p class="muted">CRC પાસવર્ડ ભૂલી જાય તો અહીંથી નવો પાસવર્ડ બનાવો. જૂનો પાસવર્ડ બંધ થશે.</p>' +
       '<div id="sa-login"></div><div id="crc-merge"></div>' +
       '<div class="sa-tools"><input id="crc-q" class="field" placeholder="CRC કોડ કે નામ શોધો" value="' + escapeHtml(sa.crcQ) + '" autocomplete="off"></div>' +
       '<div id="crc-list"></div>';
     $('crc-q').addEventListener('input', function () { sa.crcQ = this.value; drawCrcList(); });
-    $('crc-merge-btn').addEventListener('click', function () { sa.merging = !sa.merging; drawCrcMerge(); });
+    if (canMerge) $('crc-merge-btn').addEventListener('click', function () { sa.merging = !sa.merging; drawCrcMerge(); });
     drawLoginCard();
     drawCrcMerge();
     drawCrcList();
@@ -3654,7 +3657,8 @@
       if (handleExpired(r) || !$('cm-form')) return;
       if (!r.ok) { setError(form, r.message); return; }
       var done = r.moved + ' શાળા ' + r.into + ' (' + r.intoName + ') માં ગઈ.' + (r.closed ? ' ' + r.closed + ' નું ID બંધ થયું.' : '') +
-        (r.extra ? ' ' + r.into + ' નું નવું ID બન્યું (પાસવર્ડ "નવો પાસવર્ડ" બટનથી બનાવો).' : '');
+        (r.extra ? ' ' + r.into + ' નું નવું ID બન્યું (પાસવર્ડ "નવો પાસવર્ડ" બટનથી બનાવો).' : '') +
+        ' જે CRC/શાળા અત્યારે લોગીન છે તેમણે એક વાર લોગઆઉટ કરી ફરી લોગીન કરવું.';
       sa.data = null;
       sa.rd.data = null;
       saLoading('યાદી ફરી આવી રહી છે...');
