@@ -563,6 +563,10 @@
   .row-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 12px; }
   .row-actions.wrap { flex-wrap: wrap; justify-content: flex-start; }
   .btn-ghost.danger { color: #b91c1c; border-color: #fecaca; }
+  .btn-small.btn-danger { background: #dc2626; color: #fff; }
+  .btn-small.btn-danger .ms { color: #fff; }
+  .sa-delete { border-color: #fecaca; }
+  .sa-delete .warn-light { margin-top: 10px; }
   .btn-ghost:disabled { opacity: .45; cursor: not-allowed; }
   .theme-official .btn-link { color: #4338ca; }
   .back-link { justify-content: flex-start; width: auto; margin-bottom: 6px; }
@@ -609,7 +613,7 @@
 (function () {
   // GitHub Pages bridge: google.script.run → fetch(Apps Script doPost); history → browser history.
   var API_URL = "https://script.google.com/macros/s/AKfycbwnNmEfZ-miT0ie0fFCs7_2RvaFRIHBOj_QlnP6nLUAENgLvtQhuOwCum142ALRMpRT/exec";
-  var NAMES = ["apiLogin","apiStudentLogin","apiGetSession","apiChangePassword","apiLogout","apiListQuizzes","apiGetQuiz","apiSubmitQuiz","apiImportSet","apiAdminListQuizzes","apiCreateQuiz","apiUpdateQuiz","apiGetQuizForEdit","apiSaveQuestion","apiDeleteQuestion","apiAddQuestions","apiDashboard","apiSchoolQuizStatus","apiExportResults","apiOverview","apiSchoolStudents","apiSaveSchoolStudents","apiChangeRoll","apiReorderRolls","apiUpdateStudents","apiAddStudent","apiStudentReport","apiSetupStatus","apiAdminSchools","apiAdminCreateLogin","apiAdminAddSchool","apiAdminResetPassword","apiAdminSaveMobile","apiAdminMergeCrc","apiAdminMergeDuplicate","apiAdminCrcRepairPlan","apiAdminCrcRepair","apiAdminCheckLogin","apiAdminReadiness","apiAdminUpdateSchool","apiAdminSystem","apiAdminNotice","apiAdminSaveNotice","apiDocuments","apiAdminUploadDocument","apiAdminDeleteDocument"];
+  var NAMES = ["apiLogin","apiStudentLogin","apiGetSession","apiChangePassword","apiLogout","apiListQuizzes","apiGetQuiz","apiSubmitQuiz","apiImportSet","apiAdminListQuizzes","apiCreateQuiz","apiUpdateQuiz","apiGetQuizForEdit","apiSaveQuestion","apiDeleteQuestion","apiAddQuestions","apiDashboard","apiSchoolQuizStatus","apiExportResults","apiOverview","apiSchoolStudents","apiSaveSchoolStudents","apiChangeRoll","apiReorderRolls","apiUpdateStudents","apiAddStudent","apiStudentReport","apiSetupStatus","apiAdminSchools","apiAdminCreateLogin","apiAdminAddSchool","apiAdminResetPassword","apiAdminSaveMobile","apiAdminMergeCrc","apiAdminMergeDuplicate","apiAdminCrcRepairPlan","apiAdminCrcRepair","apiAdminCheckLogin","apiAdminReadiness","apiAdminUpdateSchool","apiAdminSystem","apiAdminNotice","apiAdminSaveNotice","apiAdminOfficers","apiAdminDeleteSchoolsPlan","apiAdminDeleteSchools","apiDocuments","apiAdminUploadDocument","apiAdminDeleteDocument"];
   var TIMEOUT_MS = 45000;
   var LONG = {"apiExportResults":120000,"apiSaveSchoolStudents":90000,"apiImportSet":120000,"apiAddQuestions":90000,"apiSaveQuestion":90000,"apiAdminReadiness":90000,"apiAdminSystem":90000,"apiAdminMergeCrc":90000,"apiAdminMergeDuplicate":60000,"apiAdminCrcRepairPlan":90000,"apiAdminCrcRepair":180000,"apiAdminUploadDocument":180000};
   function call(fn, args, success, failure) {
@@ -3326,8 +3330,9 @@
   // પરખ – આણંદ : "શાળા વ્યવસ્થા" — ADMIN: શાળાઓ (ID, પાસવર્ડ, WhatsApp, સુધારો), CRC પાસવર્ડ, તૈયારી, લોગીન તપાસ, સિસ્ટમ, સૂચના.
   // BRC (હોમની "શાળા વ્યવસ્થા" ટેબ): ફક્ત પોતાના તાલુકાની શાળાઓ, CRC અને લોગીન તપાસ — શાળાની વિગત સુધારી ન શકે.
   var sa = { tab: 'schools', data: null, q: '', filter: 'all', taluka: '', limit: 50, login: null, adding: false, editing: null, busy: false, seq: 0,
-    rd: { data: null, filter: 'nokids', q: '', taluka: '', limit: 50 }, checkId: '', crcQ: '' };
-  var SA_TABS = [['schools', 'school', 'શાળાઓ'], ['crcs', 'hub', 'ક્લસ્ટર (CRC)'], ['ready', 'fact_check', 'તૈયારી'], ['check', 'manage_search', 'લોગીન તપાસ'],
+    rd: { data: null, filter: 'nokids', q: '', taluka: '', limit: 50 }, checkId: '', crcQ: '',
+    del: { open: false, text: '', plan: null, done: '' }, officers: null };
+  var SA_TABS = [['schools', 'school', 'શાળાઓ'], ['crcs', 'hub', 'ક્લસ્ટર (CRC)'], ['officers', 'badge', 'અધિકારી ID'], ['ready', 'fact_check', 'તૈયારી'], ['check', 'manage_search', 'લોગીન તપાસ'],
     ['system', 'monitor_heart', 'સિસ્ટમ'], ['notice', 'campaign', 'સૂચના'], ['docs', 'folder_open', 'દસ્તાવેજો']];
   var SA_BRC_TABS = ['schools', 'crcs', 'check'];
 
@@ -3394,6 +3399,7 @@
     sa.seq++;
     document.querySelectorAll('[data-sa-tab]').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-sa-tab') === tab); });
     if (tab === 'crcs') { openCrcs(); return; }
+    if (tab === 'officers') { openOfficers(); return; }
     if (tab === 'ready') { openReadiness(); return; }
     if (tab === 'check') { drawLoginCheck(); return; }
     if (tab === 'system') { openSystem(); return; }
@@ -3409,8 +3415,9 @@
     $('sa-body').innerHTML =
       '<div class="admin-head"><h2 class="admin-title">' + dm('manage_accounts') + 'શાળા વ્યવસ્થા</h2>' +
       '<div class="sa-head-btns"><button type="button" class="btn-ghost" id="sa-xl">' + dm('download') + 'પાસવર્ડ ન બદલેલી શાળાઓ (Excel)</button>' +
+      (sa.data.canEdit ? '<button type="button" class="btn-ghost danger" id="sa-del-btn">' + dm('delete') + 'શાળાઓ કાઢો</button>' : '') +
       '<button type="button" class="btn-small" id="sa-add">' + dm('add_business') + 'નવી શાળા ઉમેરો</button></div></div>' +
-      '<div id="sa-login"></div><div id="sa-form"></div>' +
+      '<div id="sa-login"></div><div id="sa-del"></div><div id="sa-form"></div>' +
       (problems.length ? '<details class="sa-problems"><summary>' + dm('warning') + problems.length + ' હરોળમાં ભૂલ — તેનું ID બરાબર નહીં બને</summary><ul>' +
         problems.map(function (p) { return '<li>હરોળ ' + escapeHtml(p.row) + (p.name ? ' · ' + escapeHtml(p.name) : '') + ': ' + escapeHtml(p.message) + '</li>'; }).join('') +
         '</ul></details>' : '') +
@@ -3422,9 +3429,11 @@
       '<div id="sa-list"></div>';
     $('sa-add').addEventListener('click', function () { sa.adding = !sa.adding; sa.editing = null; drawSchoolForm(); });
     $('sa-xl').addEventListener('click', downloadUnchangedSchools);
+    if ($('sa-del-btn')) $('sa-del-btn').addEventListener('click', function () { sa.del.open = !sa.del.open; sa.del.plan = null; sa.del.done = ''; drawDeleteBox(); });
     $('sa-q').addEventListener('input', function () { sa.q = this.value; sa.limit = 50; drawSchoolList(); });
     if ($('sa-taluka')) $('sa-taluka').addEventListener('change', function () { sa.taluka = this.value; sa.limit = 50; drawSchoolList(); });
     drawLoginCard();
+    drawDeleteBox();
     drawSchoolForm();
     drawDuplicates();
     drawSchoolList();
@@ -3471,7 +3480,8 @@
       return '<div class="sa-row"><div class="sa-main"><p class="sa-name">' + escapeHtml(s.name || '(નામ નથી)') + '</p>' +
         '<p class="muted">' + s.dise + ' · ' + escapeHtml(s.taluka) + (s.crcName || s.crc ? ' · CRC ' + escapeHtml(s.crcName || s.crc) : '') + '</p>' +
         '<div class="sa-tags">' + saStatus(s) + '</div></div>' +
-        '<div class="sa-btns">' + (sa.data.canEdit ? '<button type="button" class="icon-btn" data-edit="' + s.dise + '" aria-label="શાળાની વિગત સુધારો" title="શાળાની વિગત સુધારો">' + dm('edit') + '</button>' : '') +
+        '<div class="sa-btns">' + (sa.data.canEdit ? '<button type="button" class="icon-btn" data-edit="' + s.dise + '" aria-label="શાળાની વિગત સુધારો" title="શાળાની વિગત સુધારો">' + dm('edit') + '</button>' +
+          '<button type="button" class="icon-btn danger" data-del="' + s.dise + '" aria-label="શાળા કાઢી નાખો" title="શાળા કાઢી નાખો">' + dm('delete') + '</button>' : '') +
         '<button type="button" class="icon-btn" data-check="' + s.dise + '" aria-label="લોગીન તપાસો" title="લોગીન તપાસો">' + dm('manage_search') + '</button>' +
         '<button type="button" class="btn-small" data-dise="' + s.dise + '">' +
         (s.hasLogin ? dm('lock_reset') + 'નવો પાસવર્ડ' : dm('person_add') + 'ID બનાવો') + '</button></div></div>';
@@ -3486,6 +3496,14 @@
         sa.adding = false;
         drawSchoolForm();
         $('sa-form').scrollIntoView({ block: 'start', behavior: 'smooth' });
+      });
+    });
+    $('sa-list').querySelectorAll('[data-del]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        sa.del = { open: true, text: b.getAttribute('data-del'), plan: null, done: '' };
+        drawDeleteBox();
+        $('sa-del').scrollIntoView({ block: 'start', behavior: 'smooth' });
+        checkDeletePlan();
       });
     });
     $('sa-list').querySelectorAll('[data-check]').forEach(function (b) {
@@ -3515,6 +3533,148 @@
       drawSchoolList();
     });
   }
+
+  // --- શાળા કાઢી નાખો (ફક્ત ADMIN): ડાયસ કોડની યાદી paste કરો → તપાસો → કાઢો ---
+
+  function drawDeleteBox() {
+    var box = $('sa-del');
+    if (!box) return;
+    var d = sa.del;
+    if (!d.open) { box.innerHTML = ''; return; }
+    box.innerHTML = '<div class="admin-card sa-delete"><h2>' + dm('delete') + 'શાળાઓ કાઢી નાખો</h2>' +
+      '<p class="muted">અંગ્રેજી માધ્યમ, બંધ થયેલી કે પરખમાં ન આવતી શાળાના ડાયસ કોડ લખો — એક લીટીમાં એક (Excel ની કૉલમ સીધી paste કરી શકાય). ' +
+      'પહેલાં "તપાસો" દબાવો: શું નીકળશે તે દેખાશે, હજુ કંઈ બદલાશે નહીં.</p>' +
+      '<textarea id="sd-text" class="field area" rows="5" aria-label="ડાયસ કોડ" placeholder="24150103013&#10;24150101606">' + escapeHtml(d.text) + '</textarea>' +
+      '<div class="error-card hidden" id="sd-error"></div>' +
+      (d.done ? '<div class="info-light">' + dm('check_circle') + escapeHtml(d.done) + '</div>' : '') +
+      '<div id="sd-plan"></div>' +
+      '<div class="row-actions"><button type="button" class="btn-ghost" id="sd-cancel">બંધ કરો</button>' +
+      '<button type="button" class="btn-small" id="sd-check">' + dm('search') + 'તપાસો</button></div></div>';
+    $('sd-text').addEventListener('input', function () { d.text = this.value; d.plan = null; drawDeletePlan(); });
+    $('sd-cancel').addEventListener('click', function () { sa.del = { open: false, text: '', plan: null, done: '' }; drawDeleteBox(); });
+    $('sd-check').addEventListener('click', checkDeletePlan);
+    drawDeletePlan();
+  }
+
+  function sdError(message) {
+    var e = $('sd-error');
+    if (!e) return;
+    e.textContent = message || '';
+    e.classList.toggle('hidden', !message);
+  }
+
+  function checkDeletePlan() {
+    var d = sa.del;
+    sdError('');
+    if (!d.text.trim()) { sdError('ડાયસ કોડ લખો.'); return; }
+    $('sd-plan').innerHTML = '<div class="muted">' + dm('hourglass_empty') + 'તપાસ ચાલે છે...</div>';
+    callServer('apiAdminDeleteSchoolsPlan', getToken(), d.text).then(function (r) {
+      if (handleExpired(r) || !$('sd-plan')) return;
+      if (!r.ok) { $('sd-plan').innerHTML = ''; sdError(r.message); return; }
+      d.plan = r;
+      drawDeletePlan();
+    });
+  }
+
+  function drawDeletePlan() {
+    var box = $('sd-plan');
+    if (!box) return;
+    var p = sa.del.plan;
+    if (!p) { box.innerHTML = ''; return; }
+    var kids = p.found.reduce(function (n, s) { return n + s.students; }, 0);
+    var withResults = p.found.filter(function (s) { return s.results; });
+    box.innerHTML = (p.found.length ? '<div class="table-wrap"><table class="summary-table"><thead><tr><th>ડાયસ કોડ</th><th>શાળા</th><th>તાલુકો / CRC</th><th>બાળકો</th><th>પરિણામ</th></tr></thead><tbody>' +
+      p.found.map(function (s) {
+        return '<tr><td>' + s.dise + '</td><td>' + escapeHtml(s.name || '(યાદીમાં નથી, ફક્ત ID)') + '</td><td>' + escapeHtml([s.taluka, s.crcName].filter(String).join(' / ')) +
+          '</td><td>' + s.students + '</td><td>' + (s.results ? '<b>' + s.results + '</b>' : '0') + '</td></tr>';
+      }).join('') + '</tbody></table></div>' : '') +
+      (p.missing.length ? '<div class="warn-light">' + dm('info') + p.missing.length + ' ડાયસ કોડ યાદીમાં નથી (પહેલેથી નીકળી ગયા હશે): ' + escapeHtml(p.missing.join(', ')) + '</div>' : '') +
+      (p.bad.length ? '<div class="warn-light">' + dm('warning') + 'આ ડાયસ કોડ નથી (11 અંક જોઈએ): ' + escapeHtml(p.bad.join(', ')) + '</div>' : '') +
+      (withResults.length ? '<div class="warn-light">' + dm('warning') + withResults.length + ' શાળાનાં પરિણામ સેવ થયેલાં છે. એ ફાઇલમાં રહેશે, પણ ડેશબોર્ડમાં નહીં ગણાય.</div>' : '') +
+      (p.found.length ? '<p><b>' + p.found.length + '</b> શાળા, તેનાં લોગીન ID અને <b>' + kids + '</b> બાળકોની યાદી કાયમ માટે નીકળી જશે.</p>' +
+        '<div class="row-actions"><button type="button" class="btn-small btn-danger" id="sd-go">' + dm('delete_forever') + p.found.length + ' શાળા કાઢી નાખો</button></div>' : '');
+    if ($('sd-go')) $('sd-go').addEventListener('click', runDeleteSchools);
+  }
+
+  function runDeleteSchools() {
+    var p = sa.del.plan;
+    if (sa.busy || !p || !p.found.length) return;
+    var names = p.found.slice(0, 10).map(function (s) { return '• ' + s.dise + ' ' + s.name; }).join('\n') + (p.found.length > 10 ? '\n… અને બીજી ' + (p.found.length - 10) : '');
+    if (!window.confirm(p.found.length + ' શાળા કાયમ માટે કાઢી નાખવી છે?\n\n' + names + '\n\nશાળાનું ID અને બાળકોની યાદી પણ નીકળશે. આ પાછું નહીં થાય.')) return;
+    var btn = $('sd-go');
+    sa.busy = true;
+    btn.disabled = true;
+    btn.innerHTML = dm('progress_activity', 'spin') + 'ચાલુ છે...';
+    var dises = p.found.map(function (s) { return s.dise; });
+    callServer('apiAdminDeleteSchools', getToken(), dises).then(function (r) {
+      sa.busy = false;
+      if (handleExpired(r) || !$('sa-del')) return;
+      if (!r.ok) { btn.disabled = false; btn.innerHTML = dm('delete_forever') + p.found.length + ' શાળા કાઢી નાખો'; sdError(r.message); return; }
+      var gone = {};
+      r.dises.forEach(function (x) { gone[x] = true; });
+      sa.data.schools = sa.data.schools.filter(function (s) { return !gone[s.dise]; });
+      sa.rd.data = null;
+      sa.del = { open: true, text: '', plan: null,
+        done: r.schools + ' શાળાની હરોળ, ' + r.logins + ' શાળા ID અને ' + r.students + ' બાળકો નીકળી ગયાં.' };
+      drawDeleteBox();
+      drawSchoolList();
+    });
+  }
+
+  // --- અધિકારી ID (ફક્ત ADMIN): BRC, TPEO, DIET, DPEO, DDO નો પાસવર્ડ ---
+  var SA_OFFICER_ROLES = ['DDO', 'DPEO', 'DIET', 'TPEO', 'BRC'];
+  var saOfficerAfterLoad = '';
+
+  function openOfficers() {
+    saLoading('અધિકારીઓની યાદી આવી રહી છે...');
+    saCall('apiAdminOfficers', [], function (r) {
+      sa.officers = r.officers;
+      drawOfficers();
+      var id = saOfficerAfterLoad;
+      saOfficerAfterLoad = '';
+      var b = id && document.querySelector('[data-officer="' + id + '"]');
+      if (b) officerAction(id, b);
+    });
+  }
+
+  function drawOfficers() {
+    $('sa-body').innerHTML = '<div class="admin-head"><h2 class="admin-title">' + dm('badge') + 'અધિકારી ID</h2></div>' +
+      '<p class="muted">BRC, TPEO, DIET, DPEO કે DDO પાસવર્ડ ભૂલી જાય તો અહીંથી નવો પાસવર્ડ બનાવો. જૂનો પાસવર્ડ બંધ થશે અને પહેલા લોગીન પછી નવો બનાવવો પડશે.</p>' +
+      '<div id="sa-login"></div><div id="of-list"></div>';
+    drawLoginCard();
+    var rows = sa.officers || [];
+    $('of-list').innerHTML = rows.length ? rows.map(function (o) {
+      return '<div class="sa-row"><div class="sa-main"><p class="sa-name">' + escapeHtml(o.name || o.id) + '</p>' +
+        '<p class="muted">' + escapeHtml(o.id) + ' · ' + escapeHtml(o.roleLabel) + (o.taluka ? ' · ' + escapeHtml(o.taluka) : '') + '</p>' +
+        '<div class="sa-tags">' + (o.changed ? '<span class="status st-pub">પાસવર્ડ બદલ્યો</span>' : '<span class="status st-draft">પહેલો પાસવર્ડ</span>') +
+        (o.active ? '' : '<span class="status st-closed">ID બંધ</span>') + '</div></div>' +
+        '<div class="sa-btns"><button type="button" class="btn-small" data-officer="' + escapeHtml(o.id) + '">' + dm('lock_reset') + 'નવો પાસવર્ડ</button></div></div>';
+    }).join('') : '<div class="admin-card text-center muted">કોઈ અધિકારી ID બન્યું નથી.</div>';
+    $('of-list').querySelectorAll('[data-officer]').forEach(function (b) {
+      b.addEventListener('click', function () { officerAction(b.getAttribute('data-officer'), b); });
+    });
+  }
+
+  function officerAction(id, btn) {
+    var o = (sa.officers || []).filter(function (x) { return x.id === id; })[0];
+    if (sa.busy || !o) return;
+    if (!window.confirm((o.name || o.id) + ' (' + o.id + ')\n\nઆ અધિકારીનો હાલનો પાસવર્ડ બંધ થશે અને નવો પાસવર્ડ બનશે. આગળ વધવું છે?')) return;
+    sa.busy = true;
+    btn.disabled = true;
+    btn.innerHTML = dm('progress_activity', 'spin') + 'ચાલુ છે...';
+    callServer('apiAdminResetPassword', getToken(), id).then(function (r) {
+      sa.busy = false;
+      if (handleExpired(r) || !$('of-list')) return;
+      if (!r.ok) { sa.login = { error: r.message }; drawOfficers(); return; }
+      o.changed = false;
+      r.login.who = o.roleLabel + ' નો';
+      sa.login = r.login;
+      sa.login.extra = 0;
+      drawOfficers();
+      saShowLogin();
+    });
+  }
+
 
   // --- એક જ ડાયસ કોડ બે હરોળમાં: એક હરોળ રાખો ---
 
@@ -3820,7 +3980,7 @@
       '<div class="sa-cred"><div><span class="muted">લોગીન ID</span><b>' + escapeHtml(c.id) + '</b></div>' +
       '<div><span class="muted">પાસવર્ડ</span><b>' + escapeHtml(c.password) + '</b></div></div>' +
       (c.extra ? '<p class="muted">આ ક્લસ્ટર/તાલુકાનાં ' + c.extra + ' નવાં CRC/BRC ID પણ બન્યાં છે (પાસવર્ડ યાદીમાં જુઓ).</p>' : '') +
-      '<label class="block-label">' + (c.crc ? 'CRC નો' : 'શાળાનો') + ' WhatsApp નંબર<input id="sa-mobile" class="field" inputmode="tel" maxlength="16" autocomplete="off" placeholder="10 અંકનો મોબાઇલ નંબર" value="' + escapeHtml(c.mobile) + '"></label>' +
+      '<label class="block-label">' + (c.who || (c.crc ? 'CRC નો' : 'શાળાનો')) + ' WhatsApp નંબર<input id="sa-mobile" class="field" inputmode="tel" maxlength="16" autocomplete="off" placeholder="10 અંકનો મોબાઇલ નંબર" value="' + escapeHtml(c.mobile) + '"></label>' +
       '<div class="error-card hidden" id="sa-mobile-error"></div>' +
       '<textarea id="sa-message" class="field area" rows="6" readonly aria-label="સંદેશો">' + escapeHtml(c.message) + '</textarea>' +
       '<div class="row-actions wrap"><a class="btn-wa" id="sa-wa" target="_blank" rel="noopener noreferrer">' + dm('chat') + 'WhatsApp પર મોકલો</a>' +
@@ -3839,7 +3999,7 @@
         return;
       }
       // CRC નો નંબર ક્યાંય સચવાતો નથી (શાળાઓ Sheet માં ફક્ત શાળાનો મોબાઇલ).
-      if (mobile && mobile !== c.mobile && !c.crc) saveSchoolMobile(c, mobile);
+      if (mobile && mobile !== c.mobile && !c.crc && !c.who) saveSchoolMobile(c, mobile);
     });
     $('sa-copy').addEventListener('click', copySchoolMessage);
     $('sa-close').addEventListener('click', function () { sa.login = null; drawLoginCard(); });
@@ -4042,6 +4202,11 @@
   }
 
   function resetFromCheck(r) {
+    if (SA_OFFICER_ROLES.indexOf(r.role) !== -1) {
+      saOfficerAfterLoad = r.id;
+      openSaTab('officers');
+      return;
+    }
     if (r.role === 'CRC') {
       sa.crcQ = r.id;
       var goCrc = function () {

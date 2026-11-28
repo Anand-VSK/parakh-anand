@@ -1,5 +1,5 @@
-// પરખ – આણંદ : service worker (version 3e6847959d04)
-const CACHE = 'parakh-3e6847959d04';
+// પરખ – આણંદ : service worker (version 3f40199f3cd2)
+const CACHE = 'parakh-3f40199f3cd2';
 const SHELL = ["./","index.html","manifest.webmanifest","icon-192.png","icon-512.png","icon-maskable-512.png"];
 self.addEventListener('install', e => {
   // સાચવવામાં ભૂલ આવે તો પણ worker ચાલુ થાય (પેજ નેટ પરથી ખૂલે જ).
